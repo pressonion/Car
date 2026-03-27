@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Slow Roads - V13 Terrain & Fence Fix</title>
+    <title>Slow Roads - V18 Fixed Wheel</title>
     <style>
         body { margin: 0; overflow: hidden; background: #87CEEB; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         #ui { position: absolute; top: 20px; left: 30px; color: #fff; text-shadow: 0px 2px 8px rgba(0,0,0,0.9); pointer-events: none; z-index: 10; display: none; width: 100%; }
@@ -27,7 +27,7 @@
         <h1>SLOW ROADS</h1>
         <div class="controls-box">
             <p><span>W A S D</span> or <span>ARROWS</span> to Drive</p>
-            <p><span>C</span> to Change Time of Day</p>
+            <p><span>C</span> Time of Day | <span>T</span> Change Camera</p>
         </div>
         <button id="start-btn">START ENGINE</button>
     </div>
@@ -35,7 +35,7 @@
     <div id="vignette"></div>
     <div id="ui">
         <div class="speed" id="speedo">0 KM/H</div>
-        <div class="instructions">Use WASD/Arrows. Enjoy the smooth hills!</div>
+        <div class="instructions">WASD to drive. Press T to swap camera. Watch the guardrails!</div>
         <button id="time-btn">TIME: DAY (Click or Press C)</button>
     </div>
 
@@ -94,7 +94,7 @@
             return tex;
         }
 
-        // --- Terrain Generation ---
+        const mapLoopLength = 4000.0; 
         const gridSize = 2400;
         const gridSegments = 240; 
         const terrainGeo = new THREE.PlaneGeometry(gridSize, gridSize, gridSegments, gridSegments);
@@ -119,8 +119,8 @@
                 float roadCenter = sin(vWorldPosition.z * 0.003) * 150.0 + cos(vWorldPosition.z * 0.001) * 50.0;
                 float dist = abs(vWorldPosition.x - roadCenter);
                 
-                float zMod = mod(vWorldPosition.z, 10000.0);
-                if (zMod < 0.0) zMod += 10000.0;
+                float zMod = mod(vWorldPosition.z, 4000.0);
+                if (zMod < 0.0) zMod += 4000.0;
                 
                 vec3 plainsGrass = vec3(0.22, 0.45, 0.25);
                 vec3 forestGrass = vec3(0.12, 0.30, 0.15);
@@ -130,37 +130,34 @@
                 vec3 currentGround = plainsGrass;
                 vec3 currentDirt = vec3(0.35, 0.28, 0.2);
                 
-                if (zMod < 2500.0) {
-                    float t = smoothstep(2000.0, 2500.0, zMod);
+                if (zMod < 1000.0) {
+                    float t = smoothstep(800.0, 1000.0, zMod);
                     currentGround = mix(plainsGrass, forestGrass, t);
-                } else if (zMod < 5000.0) {
-                    float t = smoothstep(4500.0, 5000.0, zMod);
+                } else if (zMod < 2000.0) {
+                    float t = smoothstep(1800.0, 2000.0, zMod);
                     currentGround = mix(forestGrass, desertSand, t);
                     currentDirt = mix(vec3(0.35, 0.28, 0.2), vec3(0.75, 0.65, 0.45), t);
-                } else if (zMod < 7500.0) {
-                    float t = smoothstep(7000.0, 7500.0, zMod);
+                } else if (zMod < 3000.0) {
+                    float t = smoothstep(2800.0, 3000.0, zMod);
                     currentGround = mix(desertSand, lakeWater, t);
                 } else {
-                    float t = smoothstep(9500.0, 10000.0, zMod);
+                    float t = smoothstep(3800.0, 4000.0, zMod);
                     currentGround = mix(lakeWater, plainsGrass, t);
                 }
                 
                 vec3 finalColor = currentGround;
                 
-                if (zMod > 7000.0 && zMod < 10000.0) { 
-                    // Bridge Section Colors
+                if (zMod > 2800.0 && zMod < 4000.0) { 
                     if (dist < 12.0) {
-                        finalColor = vec3(0.15, 0.15, 0.16); // Road
+                        finalColor = vec3(0.15, 0.15, 0.16); 
                         if (dist < 0.3 && fract(vWorldPosition.z * 0.04) > 0.5) finalColor = vec3(0.95, 0.75, 0.1); 
                     } else if (dist < 15.0) {
-                        finalColor = vec3(0.5, 0.5, 0.5); // Concrete sidewalk/shoulder
+                        finalColor = vec3(0.5, 0.5, 0.5); 
                     } else {
-                        // Smooth concrete slope blending into water
                         float dropT = clamp((dist - 15.0) / 25.0, 0.0, 1.0);
                         finalColor = mix(vec3(0.4, 0.4, 0.4), lakeWater, dropT);
                     }
                 } else {
-                    // Normal Ground Colors
                     if (dist < 12.0) {
                         finalColor = vec3(0.15, 0.15, 0.16); 
                         if (dist < 0.3 && fract(vWorldPosition.z * 0.04) > 0.5) finalColor = vec3(0.95, 0.75, 0.1); 
@@ -180,43 +177,34 @@
         const posAttr = terrainGeo.attributes.position;
         for (let i = 0; i < posAttr.count; i++) baseVertices.push({ x: posAttr.getX(i), z: posAttr.getZ(i) });
 
-        // --- THE NEW SMOOTH MATH ---
         function getElevation(x, z) {
             let roadCenter = Math.sin(z * 0.003) * 150.0 + Math.cos(z * 0.001) * 50.0;
             let dist = Math.abs(x - roadCenter);
-            let zMod = (z % 10000 + 10000) % 10000;
+            let zMod = (z % 4000 + 4000) % 4000;
             
-            // 1. Natural rolling hills everywhere
             let hills = Math.sin(z * 0.001) * 40 + Math.cos(x * 0.002 + z * 0.0015) * 25;
-            
-            // 2. The road has its own gentle slope that ignores side-to-side bumps
             let roadElevation = Math.sin(z * 0.001) * 40 + Math.cos(z * 0.0015) * 25;
             
-            // 3. Blend the hills into the road smoothly over 40 units (creates a nice valley)
             let blend = Math.min(1, dist / 40.0);
-            blend = blend * blend * (3 - 2 * blend); // smoothstep curve
+            blend = blend * blend * (3 - 2 * blend); 
             let terrainHeight = roadElevation * (1 - blend) + hills * blend;
             
-            // 4. The Bridge Section
-            if (zMod > 7000 && zMod < 10000) {
+            if (zMod > 2800 && zMod < 4000) {
                 let tBlend = 1.0;
-                if (zMod < 7500) tBlend = (zMod - 7000) / 500.0; 
-                if (zMod > 9500) tBlend = (10000 - zMod) / 500.0; 
+                if (zMod < 3000) tBlend = (zMod - 2800) / 200.0; 
+                if (zMod > 3800) tBlend = (4000 - zMod) / 200.0; 
                 tBlend = tBlend * tBlend * (3 - 2 * tBlend);
                 
-                let waterLevel = -15.0; // Deep water
-                let bridgeProfile = roadElevation; // Bridge stays level with the road
+                let waterLevel = -15.0; 
+                let bridgeProfile = roadElevation; 
                 
-                // Slope the concrete bridge structure down into the water gently to avoid waves
                 if (dist > 15) { 
                     let drop = Math.min(1, (dist - 15) / 25.0); 
                     drop = drop * drop * (3 - 2 * drop);
                     bridgeProfile = roadElevation * (1 - drop) + waterLevel * drop; 
                 }
-                
                 return terrainHeight * (1 - tBlend) + bridgeProfile * tBlend; 
             }
-            
             return terrainHeight;
         }
 
@@ -233,13 +221,13 @@
             terrainGeo.computeVertexNormals(); 
         }
 
-        // --- The Fences (Guardrails) ---
         const fences = new THREE.Group();
         scene.add(fences);
-        const railGeo = new THREE.BoxGeometry(1.0, 1.2, 40);
+        const fenceLength = 12; 
+        const railGeo = new THREE.BoxGeometry(0.8, 1.2, fenceLength);
         const railMat = new THREE.MeshStandardMaterial({color: 0xcccccc, metalness: 0.2});
 
-        const numFences = 40; 
+        const numFences = 80; 
         const fenceSegments = [];
         for(let i = 0; i < numFences; i++) {
             let leftRail = new THREE.Mesh(railGeo, railMat);
@@ -250,25 +238,24 @@
         }
 
         function updateFences(carZ) {
-            // Leapfrog the fences along the road near the car
-            let startZ = Math.floor(carZ / 40) * 40 - 400; 
+            let startZ = Math.floor(carZ / fenceLength) * fenceLength + 300; 
             for(let i = 0; i < numFences; i++) {
-                let fZ = startZ + (i * 40);
-                let zMod = (fZ % 10000 + 10000) % 10000;
+                let fZ = startZ - (i * fenceLength);
+                let zMod = (fZ % 4000 + 4000) % 4000;
                 let seg = fenceSegments[i];
 
-                if (zMod > 7000 && zMod < 10000) {
+                if (zMod > 2800 && zMod < 4000) {
                     seg.l.visible = true; seg.r.visible = true;
                     
                     let rCenter = Math.sin(fZ * 0.003) * 150.0 + Math.cos(fZ * 0.001) * 50.0;
                     let height = getElevation(rCenter, fZ) + 0.6; 
                     
-                    let rCenterNext = Math.sin((fZ+5) * 0.003) * 150.0 + Math.cos((fZ+5) * 0.001) * 50.0;
-                    let angle = Math.atan2(rCenterNext - rCenter, 5);
+                    let rCenterNext = Math.sin((fZ - 1) * 0.003) * 150.0 + Math.cos((fZ - 1) * 0.001) * 50.0;
+                    let angle = Math.atan2(rCenter - rCenterNext, 1);
 
-                    seg.l.position.set(rCenter - 14, height, fZ);
+                    seg.l.position.set(rCenter - 13.5, height, fZ);
                     seg.l.rotation.y = angle;
-                    seg.r.position.set(rCenter + 14, height, fZ);
+                    seg.r.position.set(rCenter + 13.5, height, fZ);
                     seg.r.rotation.y = angle;
                 } else {
                     seg.l.visible = false; seg.r.visible = false;
@@ -276,7 +263,6 @@
             }
         }
 
-        // --- Scenery ---
         const scenery = [];
         const trunkGeo = new THREE.CylinderGeometry(0.6, 1.0, 4, 7);
         const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 1.0 });
@@ -310,15 +296,15 @@
                     let roadCenter = Math.sin(newZ * 0.003) * 150.0 + Math.cos(newZ * 0.001) * 50.0;
                     if (Math.abs(newX - roadCenter) < 35) newX += (Math.random() > 0.5 ? 70 : -70); 
 
-                    let zMod = (newZ % 10000 + 10000) % 10000;
+                    let zMod = (newZ % 4000 + 4000) % 4000;
                     item.tree.visible = false; item.rock.visible = false; item.cactus.visible = false;
 
-                    if (zMod > 7000 && zMod < 10000) {
+                    if (zMod > 2800 && zMod < 4000) {
                         if (Math.random() > 0.95) item.rock.visible = true; 
-                    } else if (zMod > 5000 && zMod <= 7000) {
+                    } else if (zMod > 1800 && zMod <= 2800) {
                         if (Math.random() > 0.6) item.cactus.visible = true;
                         else if (Math.random() > 0.5) item.rock.visible = true;
-                    } else if (zMod > 2500 && zMod <= 5000) {
+                    } else if (zMod > 800 && zMod <= 1800) {
                         if (Math.random() > 0.15) item.tree.visible = true;
                         else item.rock.visible = true;
                     } else {
@@ -336,7 +322,8 @@
 
         const paintMat = new THREE.MeshStandardMaterial({ color: 0xb30000, metalness: 0.6, roughness: 0.4 }); 
         const darkMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
-        const glassMat = new THREE.MeshStandardMaterial({ color: 0x050505, metalness: 0.9, roughness: 0.1 });
+        
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.1, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
         const tailMat = new THREE.MeshBasicMaterial({ color: 0x550000 }); 
         
         const bodyGeo = new THREE.BoxGeometry(2.4, 0.7, 5.0);
@@ -346,9 +333,40 @@
         const cabinGeo = new THREE.BoxGeometry(1.8, 0.6, 2.2);
         const cabin = new THREE.Mesh(cabinGeo, glassMat);
         cabin.position.set(0, 1.45, -0.4); cabin.castShadow = true; car.add(cabin);
+        
+        // PUSHED DASHBOARD FORWARD 
+        const dashGeo = new THREE.BoxGeometry(1.78, 0.3, 0.6);
+        const dash = new THREE.Mesh(dashGeo, darkMat);
+        dash.position.set(0, 1.1, -1.2); 
+        car.add(dash);
+
+        const pillarGeo = new THREE.BoxGeometry(0.1, 0.6, 0.1);
+        const p1 = new THREE.Mesh(pillarGeo, paintMat); p1.position.set(-0.85, 1.45, 0.65);
+        const p2 = new THREE.Mesh(pillarGeo, paintMat); p2.position.set(0.85, 1.45, 0.65);
+        const p3 = new THREE.Mesh(pillarGeo, paintMat); p3.position.set(-0.85, 1.45, -1.45);
+        const p4 = new THREE.Mesh(pillarGeo, paintMat); p4.position.set(0.85, 1.45, -1.45);
+        car.add(p1, p2, p3, p4);
 
         const roofGeo = new THREE.BoxGeometry(1.85, 0.05, 1.8);
         const roof = new THREE.Mesh(roofGeo, paintMat); roof.position.set(0, 1.76, -0.5); car.add(roof);
+
+        // PULLED STEERING WHEEL BACK & ADDED COLUMN
+        const steeringWheel = new THREE.Group();
+        const wheelMat2 = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.8 });
+        
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 24), wheelMat2);
+        const spoke1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.02), wheelMat2); 
+        const spoke2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), wheelMat2); 
+        spoke2.position.y = -0.11;
+
+        const column = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4), wheelMat2);
+        column.rotation.x = Math.PI / 2;
+        column.position.set(0, 0, -0.2); 
+        
+        steeringWheel.add(ring, spoke1, spoke2, column);
+        steeringWheel.position.set(-0.4, 1.25, -0.85); 
+        steeringWheel.rotation.x = -Math.PI / 6;
+        car.add(steeringWheel);
 
         const spoilerGeo = new THREE.BoxGeometry(2.2, 0.1, 0.6);
         const spoiler = new THREE.Mesh(spoilerGeo, darkMat); spoiler.position.set(0, 1.4, 2.2); spoiler.castShadow = true;
@@ -383,14 +401,16 @@
         });
         scene.add(car);
 
-        // --- Controls & Theme ---
+        // --- Controls & Camera State ---
         const keys = {};
+        let cameraMode = 0; 
+
         window.addEventListener('keydown', e => {
             keys[e.code] = true;
             if ((e.code === 'KeyC' || e.key.toLowerCase() === 'c') && gameStarted) cycleTheme();
+            if ((e.code === 'KeyT' || e.key.toLowerCase() === 't') && gameStarted) cameraMode = (cameraMode + 1) % 2;
         });
         window.addEventListener('keyup', e => keys[e.code] = false);
-        document.getElementById('time-btn').addEventListener('click', () => { if(gameStarted) cycleTheme(); });
 
         const themes = [
             { name: "DAY", bg: 0x87CEEB, amb: 0.6, sunCol: 0xfff5e6, sunInt: 2.0, lightInt: 0, tailCol: 0x550000 },
@@ -412,7 +432,15 @@
         function cycleTheme() { currentThemeIdx = (currentThemeIdx + 1) % themes.length; applyTheme(currentThemeIdx); }
         applyTheme(0); 
 
-        let speed = 0; let angle = 0;
+        let startZ = -Math.floor(Math.random() * 8000); 
+        let startX = Math.sin(startZ * 0.003) * 150.0 + Math.cos(startZ * 0.001) * 50.0;
+        car.position.set(startX, 5, startZ);
+        
+        let nextX = Math.sin((startZ-5) * 0.003) * 150.0 + Math.cos((startZ-5) * 0.001) * 50.0;
+        let angle = Math.atan2(startX - nextX, 5); 
+
+        let speed = 0; 
+        let steeringAnimation = 0; 
 
         function updatePhysics() {
             if (!gameStarted) return;
@@ -423,15 +451,33 @@
             if (speed > 6.5) speed = 6.5; 
             if (speed < -2.5) speed = -2.5;
 
+            let steerInput = 0;
             if (Math.abs(speed) > 0.01) {
                 let steerDir = speed > 0 ? 1 : -1;
                 let turnRate = Math.max(0.015, 0.045 - (Math.abs(speed) * 0.005)); 
-                if (keys['KeyA'] || keys['ArrowLeft']) angle += turnRate * steerDir;
-                if (keys['KeyD'] || keys['ArrowRight']) angle -= turnRate * steerDir;
+                if (keys['KeyA'] || keys['ArrowLeft']) { angle += turnRate * steerDir; steerInput = 1; }
+                if (keys['KeyD'] || keys['ArrowRight']) { angle -= turnRate * steerDir; steerInput = -1; }
             }
+
+            steeringAnimation += (steerInput - steeringAnimation) * 0.15;
+            steeringWheel.rotation.z = steeringAnimation * (Math.PI / 1.5); 
 
             car.position.x -= Math.sin(angle) * speed; car.position.z -= Math.cos(angle) * speed;
             
+            let currentZMod = (car.position.z % 4000 + 4000) % 4000;
+            let currentRoadCenter = Math.sin(car.position.z * 0.003) * 150.0 + Math.cos(car.position.z * 0.001) * 50.0;
+            let distFromCenter = car.position.x - currentRoadCenter;
+
+            if (currentZMod > 2800 && currentZMod < 4000) {
+                if (distFromCenter > 11.5) { 
+                    car.position.x = currentRoadCenter + 11.5;
+                    speed *= 0.7; 
+                } else if (distFromCenter < -11.5) { 
+                    car.position.x = currentRoadCenter - 11.5;
+                    speed *= 0.7; 
+                }
+            }
+
             let dirX = Math.sin(angle); let dirZ = Math.cos(angle);
             let fx = car.position.x - dirX * 2.5; let fz = car.position.z - dirZ * 2.5; 
             let bx = car.position.x + dirX * 2.5; let bz = car.position.z + dirZ * 2.5; 
@@ -453,7 +499,7 @@
             car.rotation.z += (targetRoll - car.rotation.z) * 0.2; 
 
             if (isNaN(car.position.y)) {
-                car.position.set(0, 5, 0); speed = 0; angle = 0;
+                car.position.set(startX, 5, startZ); speed = 0; 
             }
 
             document.getElementById('speedo').innerText = Math.abs(Math.floor(speed * 42)).toString().padStart(3, '0') + " KM/H";
@@ -469,24 +515,45 @@
             sun.position.x = car.position.x + 200; sun.position.z = car.position.z - 100;
             sun.target = car; sun.target.updateMatrixWorld();
 
-            const camDist = 10; const camHeight = 4.5; 
-            let targetCamX = car.position.x + Math.sin(angle) * camDist;
-            let targetCamZ = car.position.z + Math.cos(angle) * camDist;
-            let targetCamY = car.position.y + camHeight;
-            let cameraLerpSpeed = speed < 0 ? 0.4 : 0.08; 
-            
-            camera.position.x += (targetCamX - camera.position.x) * cameraLerpSpeed;
-            camera.position.z += (targetCamZ - camera.position.z) * cameraLerpSpeed;
-            camera.position.y += (targetCamY - camera.position.y) * 0.1;
-            
-            let groundUnderCamera = getElevation(camera.position.x, camera.position.z);
-            if (camera.position.y < groundUnderCamera + 1.0) camera.position.y = groundUnderCamera + 1.0;
-            
-            camera.lookAt(car.position.x - Math.sin(angle) * 8, car.position.y + 0.5, car.position.z - Math.cos(angle) * 8);
+            if (cameraMode === 0) {
+                // THIRD PERSON CAMERA
+                const camDist = 10; const camHeight = 4.5; 
+                let targetCamX = car.position.x + Math.sin(angle) * camDist;
+                let targetCamZ = car.position.z + Math.cos(angle) * camDist;
+                let targetCamY = car.position.y + camHeight;
+                let cameraLerpSpeed = speed < 0 ? 0.4 : 0.08; 
+                
+                camera.position.x += (targetCamX - camera.position.x) * cameraLerpSpeed;
+                camera.position.z += (targetCamZ - camera.position.z) * cameraLerpSpeed;
+                camera.position.y += (targetCamY - camera.position.y) * 0.1;
+                
+                let groundUnderCamera = getElevation(camera.position.x, camera.position.z);
+                if (camera.position.y < groundUnderCamera + 1.0) camera.position.y = groundUnderCamera + 1.0;
+                
+                camera.lookAt(car.position.x - Math.sin(angle) * 8, car.position.y + 0.5, car.position.z - Math.cos(angle) * 8);
+            } else {
+                // FIRST PERSON CAMERA
+                let headOffsetX = -0.4;
+                let headOffsetY = 1.5; 
+                let headOffsetZ = -0.3; 
+                
+                let fpX = car.position.x + Math.cos(angle) * headOffsetX + Math.sin(angle) * headOffsetZ;
+                let fpY = car.position.y + headOffsetY;
+                let fpZ = car.position.z - Math.sin(angle) * headOffsetX + Math.cos(angle) * headOffsetZ;
+
+                camera.position.set(fpX, fpY, fpZ);
+                
+                camera.lookAt(
+                    car.position.x - Math.sin(angle) * 10,
+                    car.position.y + headOffsetY - 0.1, 
+                    car.position.z - Math.cos(angle) * 10
+                );
+            }
+
             renderer.render(scene, camera);
         }
 
-        camera.position.set(0, 5, 10);
+        camera.position.set(startX, 5, startZ + 10);
         animate();
 
         window.addEventListener('resize', () => {
@@ -496,3 +563,4 @@
     </script>
 </body>
 </html>
+
